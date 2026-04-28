@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simulator Operations — Gestión de Operaciones</title>
+  <meta name="description"
+    content="Sistema de gestión de operaciones portuarias con pronósticos, asignaciones y KPIs en tiempo real.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap"
+    rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] } } }
+    }
+  </script>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+</head>
+
+<body class="bg-slate-100 font-sans text-slate-800 min-h-screen">
+
+  <!-- ═══ Header ═══ -->
+  <header
+    class="bg-gradient-to-r from-slate-900 to-slate-800 text-white px-6 py-3.5 flex items-center justify-between sticky top-0 z-50 shadow-lg shadow-black/20">
+    <div class="flex items-center gap-3">
+      <div
+        class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-lg">
+        📊</div>
+      <div>
+        <h1 class="text-lg font-bold tracking-tight leading-tight">Simulador de Personal</h1>
+        <div class="text-xs text-slate-400">Control de Personal · Frente Bodega IPSA · SPRC / CONTECAR</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="text-xs bg-white/10 border border-white/15 rounded-md px-2.5 py-1 text-slate-300"
+        id="hdr-date"></span>
+      <span id="hdr-role"
+        class="text-xs bg-blue-500/20 border border-blue-500/30 rounded-md px-2.5 py-1 text-blue-300"></span>
+      <button onclick="logout()"
+        class="text-xs bg-white/10 hover:bg-white/20 border border-white/15 rounded-md px-2.5 py-1 text-slate-300 transition">🚪
+        Salir</button>
+    </div>
+  </header>
+
+  <!-- ═══ Tab Navigation ═══ -->
+  <nav class="bg-white border-b border-slate-200 flex overflow-x-auto px-4 gap-0.5 scrollbar-hide" id="tab-nav">
+    <button class="tab-btn active" data-tab="resumen" onclick="showTab('resumen')"><i data-lucide="bar-chart-3" class="w-4 h-4 mr-1.5"></i>Resumen</button>
+    <button class="tab-btn" data-tab="pronostico" onclick="showTab('pronostico')"><i data-lucide="trending-up" class="w-4 h-4 mr-1.5"></i>Pronósticos</button>
+    <button class="tab-btn" data-tab="otros" onclick="showTab('otros')"><i data-lucide="construction" class="w-4 h-4 mr-1.5"></i>Otros Frentes</button>
+    <button class="tab-btn" data-tab="ingreso" onclick="showTab('ingreso')"><i data-lucide="zap" class="w-4 h-4 mr-1.5"></i>Ingreso Diario</button>
+    <button class="tab-btn" data-tab="lista" onclick="showTab('lista')"><i data-lucide="list" class="w-4 h-4 mr-1.5"></i>Lista Diaria</button>
+    <button class="tab-btn" data-tab="disponibilidad" onclick="showTab('disponibilidad')"><i data-lucide="calendar" class="w-4 h-4 mr-1.5"></i>Disponibilidad</button>
+    <button class="tab-btn hidden" data-tab="usuarios" id="tab-btn-usuarios" onclick="showTab('usuarios')"><i data-lucide="users" class="w-4 h-4 mr-1.5"></i>Usuarios</button>
+    <button class="tab-btn hidden" data-tab="workers" id="tab-btn-workers" onclick="showTab('workers')"><i data-lucide="hard-hat" class="w-4 h-4 mr-1.5"></i>Trabajadores</button>
+  </nav>
+
+  <!-- ═══ Main Content ═══ -->
+  <main class="max-w-[1400px] mx-auto p-5">
+
+    <!-- Tab: Resumen -->
+    <div id="tab-resumen" class="tab-panel active">
+      <div id="alerts-container" class="mb-3"></div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 mb-4" id="kpi-grid"></div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm border-l-4 border-l-blue-500">
+          <h3 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2"><i data-lucide="bar-chart-3" class="w-4 h-4"></i> Demanda vs
+            Pronóstico</h3>
+          <div class="relative w-full" style="max-height:340px"><canvas id="ch-main"></canvas></div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm border-l-4 border-l-emerald-500">
+          <h3 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2"><span>🏆</span> Ranking de Modelos
+          </h3>
+          <div id="ranking-container"></div>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm border-l-4 border-l-purple-500">
+          <h3 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2"><span>🥧</span> Distribución del Día
+          </h3>
+          <div class="relative w-full" style="max-height:300px"><canvas id="ch-pie"></canvas></div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm border-l-4 border-l-amber-500">
+          <h3 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2"><span>⏰</span> Timeline de
+            Citaciones</h3>
+          <div id="timeline-container" class="flex flex-col gap-1.5 max-h-[300px] overflow-y-auto"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: Pronósticos -->
+    <div id="tab-pronostico" class="tab-panel">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm border-l-4 border-l-blue-500 mb-4">
+        <h3 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2"><i data-lucide="trending-up" class="w-4 h-4"></i> Pronóstico de Demanda
+          a 30 Días</h3>
+        <div class="relative w-full" style="max-height:340px"><canvas id="ch-forecast"></canvas></div>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <h3 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2"><i data-lucide="bar-chart-3" class="w-4 h-4"></i> Modelos Históricos
+          </h3>
+          <div class="relative w-full" style="max-height:300px"><canvas id="ch-models"></canvas></div>
+        </div>
+        <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+          <h3 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2"><i data-lucide="list" class="w-4 h-4"></i> Métricas de
+            Precisión</h3>
+          <div id="metrics-container"></div>
+        </div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm border-l-4 border-l-emerald-500 mt-4">
+        <h3 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2"><span>📖</span> Guía de Modelos</h3>
+        <div class="text-sm leading-7 text-slate-600 space-y-2">
+          <p><strong class="text-slate-800">PMS(3):</strong> Promedio Móvil Simple (3 períodos). Reacciona rápido a
+            cambios.</p>
+          <p><strong class="text-slate-800">PMS(5):</strong> Promedio Móvil Simple (5 períodos). Menos sensible a picos.
+          </p>
+          <p><strong class="text-slate-800">SE:</strong> Suavización Exponencial con α óptimo. Bueno para tendencias
+            estables.</p>
+          <p><strong class="text-slate-800">Holt:</strong> Doble Suavización (nivel + tendencia). Ideal para patrones
+            crecientes.</p>
+          <p><strong class="text-slate-800">Reg. Lineal:</strong> Ajusta y = a + bx. R² mide calidad del ajuste.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: Otros Frentes -->
+    <div id="tab-otros" class="tab-panel">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm border-l-4 border-l-purple-500">
+        <h3 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2"><i data-lucide="construction" class="w-4 h-4"></i> Simulación de
+          Redistribución</h3>
+        <p class="text-sm text-slate-500 mb-4">Ajusta los sliders para simular la redistribución de personal.</p>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">PBS</label><input type="range" id="sl-pbs"
+              min="0" max="15" value="3" class="w-full" oninput="updateSimulation()">
+            <div class="text-center font-bold text-sm" id="sl-pbs-val">3</div>
+          </div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Aforo</label><input type="range"
+              id="sl-aforo" min="0" max="15" value="2" class="w-full" oninput="updateSimulation()">
+            <div class="text-center font-bold text-sm" id="sl-aforo-val">2</div>
+          </div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">C. Tráfico</label><input type="range"
+              id="sl-trafico" min="0" max="10" value="1" class="w-full" oninput="updateSimulation()">
+            <div class="text-center font-bold text-sm" id="sl-trafico-val">1</div>
+          </div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Bodega (restante)</label>
+            <div class="text-2xl font-extrabold text-center text-blue-500" id="sim-bodega-val">—</div>
+          </div>
+        </div>
+        <div class="relative w-full" style="max-height:300px"><canvas id="ch-sim"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Tab: Ingreso Diario -->
+    <div id="tab-ingreso" class="tab-panel">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm mb-4">
+        <h3 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2"><i data-lucide="zap" class="w-4 h-4"></i> Ingreso Rápido de
+          Asignaciones</h3>
+        <div class="flex items-center gap-3 flex-wrap mb-3">
+          <label class="text-xs font-semibold text-slate-500">Fecha:</label>
+          <input type="date" id="ingreso-fecha"
+            class="px-3 py-1.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 outline-none"
+            onchange="loadIngreso()">
+          <select id="ingreso-mes"
+            class="px-3 py-1.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 outline-none">
+            <option value="ENERO">Enero</option>
+            <option value="FEBRERO">Febrero</option>
+            <option value="MARZO">Marzo</option>
+            <option value="ABRIL" selected>Abril</option>
+            <option value="MAYO">Mayo</option>
+            <option value="JUNIO">Junio</option>
+            <option value="JULIO">Julio</option>
+            <option value="AGOSTO">Agosto</option>
+            <option value="SEPTIEMBRE">Septiembre</option>
+            <option value="OCTUBRE">Octubre</option>
+            <option value="NOVIEMBRE">Noviembre</option>
+            <option value="DICIEMBRE">Diciembre</option>
+          </select>
+          <button
+            class="px-4 py-1.5 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-sm font-semibold rounded-lg shadow-sm hover:shadow-md transition"
+            onclick="loadIngreso()">🔄 Cargar</button>
+        </div>
+        <div class="flex items-center gap-3 flex-wrap mb-3">
+          <label class="text-xs font-semibold text-slate-500">Asignar a seleccionados:</label>
+          <select id="bulk-frente"
+            class="px-3 py-1.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 outline-none">
+            <option value="BODEGA">BODEGA</option>
+            <option value="PBS">PBS</option>
+            <option value="AFORO">AFORO</option>
+            <option value="C. TRAFICO">C. TRAFICO</option>
+            <option value="N/A">N/A</option>
+          </select>
+          <select id="bulk-terminal"
+            class="px-3 py-1.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 outline-none">
+            <option value="CTC">CTC</option>
+            <option value="SPRC">SPRC</option>
+            <option value="SPC">SPC</option>
+            <option value="NO PROG">NO PROG</option>
+            <option value="VAC">VAC</option>
+            <option value="INCP">INCP</option>
+            <option value="DISC">DISC</option>
+            <option value="PER REM">PER REM</option>
+            <option value="CITA MED">CITA MED</option>
+            <option value="CURSO">CURSO</option>
+          </select>
+          <input type="time" id="bulk-hora"
+            class="px-3 py-1.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 outline-none">
+          <button
+            class="px-4 py-1.5 bg-gradient-to-r from-green-500 to-green-600 text-white text-sm font-semibold rounded-lg shadow-sm hover:shadow-md transition"
+            onclick="assignSelected()">✓ Asignar seleccionados</button>
+          <button
+            class="px-4 py-1.5 bg-gradient-to-r from-gray-500 to-gray-600 text-white text-sm font-semibold rounded-lg shadow-sm hover:shadow-md transition"
+            onclick="clearSelection()">✕ Limpiar selección</button>
+        </div>
+        <div class="flex items-center gap-3 flex-wrap mb-3">
+          <label class="text-xs font-semibold text-slate-500">Buscar:</label>
+          <input type="text" id="worker-search" placeholder="Nombre o código..."
+            class="px-3 py-1.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 outline-none"
+            oninput="filterWorkers()">
+          <span id="selection-count" class="text-xs font-semibold text-blue-600">0 seleccionados</span>
+        </div>
+      </div>
+      <div id="worker-grid-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3"></div>
+    </div>
+
+    <!-- Tab: Lista Diaria -->
+    <div id="tab-lista" class="tab-panel">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm mb-4">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2"><i data-lucide="list" class="w-4 h-4"></i> Lista Diaria</h3>
+          <div class="flex gap-2">
+            <button
+              class="px-3 py-1 bg-white border border-slate-300 text-slate-600 text-xs font-semibold rounded-lg hover:bg-slate-50 transition"
+              onclick="exportCSV()">📥 CSV</button>
+            <button
+              class="px-3 py-1 bg-white border border-slate-300 text-slate-600 text-xs font-semibold rounded-lg hover:bg-slate-50 transition"
+              onclick="exportJSON()">📄 JSON</button>
+          </div>
+        </div>
+        <div class="flex items-center gap-3 flex-wrap mb-4">
+          <label class="text-xs font-semibold text-slate-500">Fecha:</label>
+          <input type="date" id="lista-fecha"
+            class="px-3 py-1.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 outline-none"
+            onchange="loadLista()">
+          <button
+            class="px-3 py-1.5 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-xs font-semibold rounded-lg shadow-sm transition"
+            onclick="loadLista()">🔄 Cargar</button>
+          <label class="text-xs font-semibold text-slate-500">Filtrar por estado:</label>
+          <select id="lista-filter"
+            class="px-3 py-1.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/30 outline-none"
+            onchange="filterLista()">
+            <option value="all">Todos</option>
+            <option value="TRABAJANDO">Trabajando</option>
+            <option value="SIN_PROG">Sin Programar</option>
+            <option value="VACACIONES">Vacaciones</option>
+            <option value="INCAPACIDAD">Incapacidad</option>
+            <option value="DISCIPLINARIA">Disciplinaria</option>
+            <option value="PERMISO">Permiso</option>
+            <option value="CITA_MED">Cita Médica</option>
+            <option value="CURSO">Curso</option>
+          </select>
+          <label class="text-xs font-semibold text-slate-500">Buscar:</label>
+          <input type="text" id="lista-search" placeholder="Nombre o código..."
+            class="px-3 py-1.5 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 outline-none"
+            oninput="filterLista()">
+        </div>
+        <div class="text-xs text-slate-500 mb-2" id="lista-count">0 registros</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead class="bg-slate-50 border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">N° Lista</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Código</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Nombre</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Terminal</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Hora</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Frente</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Estado</th>
+                <th class="px-4 py-3 text-left font-semibold text-slate-700">Bodega</th>
+              </tr>
+            </thead>
+            <tbody id="lista-body" class="divide-y divide-slate-100">
+              <!-- Rows will be populated by JavaScript -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: Disponibilidad -->
+    <div id="tab-disponibilidad" class="tab-panel">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <h3 class="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2"><i data-lucide="calendar" class="w-4 h-4"></i> Disponibilidad por
+          Trabajador</h3>
+        <div class="flex items-center gap-3 flex-wrap">
+          <label class="text-xs font-semibold text-slate-500">Trabajador:</label>
+          <select id="disp-worker" class="px-3 py-1.5 border border-slate-300 rounded-lg text-sm outline-none"
+            onchange="loadDisponibilidad()"></select>
+          <label class="text-xs font-semibold text-slate-500">Desde:</label>
+          <input type="date" id="disp-start" class="px-3 py-1.5 border border-slate-300 rounded-lg text-sm outline-none"
+            onchange="loadDisponibilidad()">
+          <label class="text-xs font-semibold text-slate-500">Hasta:</label>
+          <input type="date" id="disp-end" class="px-3 py-1.5 border border-slate-300 rounded-lg text-sm outline-none"
+            onchange="loadDisponibilidad()">
+          <button
+            class="px-3 py-1.5 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-xs font-semibold rounded-lg shadow-sm transition"
+            onclick="loadDisponibilidad()">🔍 Consultar</button>
+        </div>
+        <div id="disp-result" class="mt-4"></div>
+      </div>
+    </div>
+
+    <!-- Tab: Usuarios (admin only) -->
+    <div id="tab-usuarios" class="tab-panel">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2"><i data-lucide="users" class="w-4 h-4"></i> Gestión de Usuarios</h3>
+          <button
+            class="px-4 py-1.5 bg-gradient-to-r from-emerald-500 to-emerald-600 text-white text-sm font-semibold rounded-lg shadow-sm hover:shadow-md transition"
+            onclick="createUser()">+ Nuevo Usuario</button>
+        </div>
+        <div class="overflow-x-auto rounded-lg border border-slate-200">
+          <table class="w-full text-sm">
+            <thead class="bg-slate-900 text-white">
+              <tr>
+                <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase">Usuario</th>
+                <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase">Nombre</th>
+                <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase">Rol</th>
+                <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase">Estado</th>
+                <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="users-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab: Workers (admin only) -->
+    <div id="tab-workers" class="tab-panel">
+      <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2"><i data-lucide="hard-hat" class="w-4 h-4"></i> Gestión de Workers</h3>
+          <button
+            class="px-4 py-1.5 bg-gradient-to-r from-emerald-500 to-emerald-600 text-white text-sm font-semibold rounded-lg shadow-sm hover:shadow-md transition"
+            onclick="createWorker()">+ Nuevo Worker</button>
+        </div>
+        <div class="overflow-x-auto rounded-lg border border-slate-200">
+          <table class="w-full text-sm">
+            <thead class="bg-slate-900 text-white">
+              <tr>
+                <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase">Código</th>
+                <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase">N° Lista</th>
+                <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase">Nombre</th>
+                <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase">Estado</th>
+                <th class="px-3 py-2.5 text-left text-xs font-semibold uppercase">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="workers-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ═══ Assignment Modal ═══ -->
+  <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[200] hidden items-center justify-center"
+    id="modal-assign">
+    <div class="bg-white rounded-2xl shadow-2xl w-[90%] max-w-md max-h-[85vh] overflow-y-auto animate-modal">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 id="modal-title" class="font-bold text-slate-900">Asignar Tarjador</h3>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 text-xl transition">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Terminal</label><select id="m-terminal"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/30">
+            <option value="">— Seleccionar —</option>
+            <option value="CTC">CTC</option>
+            <option value="SPC">SPC</option>
+            <option value="NO PROG">NO PROG</option>
+            <option value="VAC">VAC</option>
+            <option value="INCP">INCP</option>
+            <option value="DISC">DISC</option>
+            <option value="PER REM">PER REM</option>
+            <option value="PER NO REM">PER NO REM</option>
+            <option value="CITA MED">CITA MED</option>
+            <option value="CURSO REEFER">CURSO REEFER</option>
+            <option value="REUNION">REUNION</option>
+            <option value="CANC">CANC</option>
+            <option value="LIC LUTO">LIC LUTO</option>
+          </select></div>
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Hora Citación</label><input type="time"
+            id="m-hora"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/30">
+        </div>
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Frente</label><select id="m-frente"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/30">
+            <option value="N/A">N/A</option>
+            <option value="BODEGA">BODEGA</option>
+            <option value="PBS">PBS</option>
+            <option value="AFORO">AFORO</option>
+            <option value="C. TRAFICO">C. TRAFICO</option>
+          </select></div>
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Estado</label><select id="m-estado"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/30">
+            <option value="SIN_PROG">SIN_PROG</option>
+            <option value="TRABAJANDO">TRABAJANDO</option>
+            <option value="VACACIONES">VACACIONES</option>
+            <option value="INCAPACIDAD">INCAPACIDAD</option>
+            <option value="DISCIPLINARIA">DISCIPLINARIA</option>
+            <option value="PERMISO">PERMISO</option>
+            <option value="CITA_MED">CITA_MED</option>
+            <option value="CURSO">CURSO</option>
+          </select></div>
+        <div><label class="inline-flex items-center gap-2 text-sm"><input type="checkbox" id="m-bodega"
+              class="rounded border-slate-300"> ¿Bodega?</label></div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200 flex justify-end gap-2">
+        <button onclick="closeModal()"
+          class="px-4 py-2 bg-white border border-slate-300 text-slate-600 text-sm font-semibold rounded-lg hover:bg-slate-50 transition">Cancelar</button>
+        <button onclick="saveAssignment()"
+          class="px-4 py-2 bg-gradient-to-r from-emerald-500 to-emerald-600 text-white text-sm font-semibold rounded-lg shadow-sm transition write-only">💾
+          Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ User Modal ═══ -->
+  <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[200] hidden items-center justify-center"
+    id="modal-user">
+    <div class="bg-white rounded-2xl shadow-2xl w-[90%] max-w-md animate-modal">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 id="modal-user-title" class="font-bold text-slate-900">Nuevo Usuario</h3>
+        <button onclick="closeUserModal()" class="text-slate-400 hover:text-slate-700 text-xl transition">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Usuario</label><input id="mu-username"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/30"
+            placeholder="ej: jperez"></div>
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Nombre Completo</label><input id="mu-nombre"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/30">
+        </div>
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Contraseña</label><input type="password"
+            id="mu-password"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/30">
+        </div>
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Rol</label><select id="mu-role"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/30">
+            <option value="viewer">Solo Lectura</option>
+            <option value="editor">Editor</option>
+            <option value="admin">Administrador</option>
+          </select></div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200 flex justify-end gap-2">
+        <button onclick="closeUserModal()"
+          class="px-4 py-2 bg-white border border-slate-300 text-slate-600 text-sm font-semibold rounded-lg hover:bg-slate-50 transition">Cancelar</button>
+        <button onclick="saveUser()"
+          class="px-4 py-2 bg-gradient-to-r from-blue-500 to-blue-600 text-white text-sm font-semibold rounded-lg shadow-sm transition">💾
+          Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ Worker Modal ═══ -->
+  <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[200] hidden items-center justify-center"
+    id="modal-worker">
+    <div class="bg-white rounded-2xl shadow-2xl w-[90%] max-w-md animate-modal">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 id="modal-worker-title" class="font-bold text-slate-900">Nuevo Worker</h3>
+        <button onclick="closeWorkerModal()" class="text-slate-400 hover:text-slate-700 text-xl transition">✕</button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Código</label><input id="mw-codigo"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/30"
+            placeholder="ej: ABC123"></div>
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">N° Lista</label><input type="text" id="mw-n_lista"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/30"
+            placeholder="Ej: 101">
+        </div>
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Nombre</label><input id="mw-nombre"
+            class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500/30">
+        </div>
+        <div><label class="inline-flex items-center gap-2 text-sm"><input type="checkbox" id="mw-activo"
+              class="rounded border-slate-300" checked> ¿Activo?</label></div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200 flex justify-end gap-2">
+        <button onclick="closeWorkerModal()"
+          class="px-4 py-2 bg-white border border-slate-300 text-slate-600 text-sm font-semibold rounded-lg hover:bg-slate-50 transition">Cancelar</button>
+        <button onclick="saveWorker()"
+          class="px-4 py-2 bg-gradient-to-r from-green-500 to-green-600 text-white text-sm font-semibold rounded-lg shadow-sm transition">💾
+          Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js?v=20260428"></script>
+  <script>
+    lucide.createIcons();
+  </script>
+</body>
+
+</html>
